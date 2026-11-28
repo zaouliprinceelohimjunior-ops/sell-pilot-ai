@@ -154,12 +154,9 @@ export default function App() {
             password
           });
 
-      if (result.error) {
-        setError(result.error.message);
-      } else if (inscription) {
-        setMessage(
-          "Inscription envoyée. Vérifie ton e-mail si demandé."
-        );
+      if (result.error) setError(result.error.message);
+      else if (inscription) {
+        setMessage("Inscription envoyée. Vérifie ton e-mail si demandé.");
       } else {
         setMessage("Connexion réussie.");
       }
@@ -199,13 +196,9 @@ export default function App() {
       };
 
       const result = editProduit
-        ? await supabase
-            .from("produits")
-            .update(donnees)
-            .eq("id", editProduit)
-        : await supabase
-            .from("produits")
-            .insert([donnees]);
+        ? await supabase.from("produits")
+            .update(donnees).eq("id", editProduit)
+        : await supabase.from("produits").insert([donnees]);
 
       if (result.error) {
         setError("Produit : " + result.error.message);
@@ -232,7 +225,6 @@ export default function App() {
   async function supprimerProduit(id) {
     if (!window.confirm("Supprimer ce produit ?")) return;
 
-    setError("");
     const { data, error } = await supabase
       .from("produits")
       .delete()
@@ -279,13 +271,9 @@ export default function App() {
       };
 
       const result = editClient
-        ? await supabase
-            .from("clients")
-            .update(donnees)
-            .eq("id", editClient)
-        : await supabase
-            .from("clients")
-            .insert([donnees]);
+        ? await supabase.from("clients")
+            .update(donnees).eq("id", editClient)
+        : await supabase.from("clients").insert([donnees]);
 
       if (result.error) {
         setError("Client : " + result.error.message);
@@ -328,35 +316,25 @@ export default function App() {
   }
 
   function ajouterLigne() {
-    setLignes([
-      ...lignes,
-      { produit_id: "", quantite: 1 }
-    ]);
+    setLignes([...lignes, { produit_id: "", quantite: 1 }]);
   }
 
   function modifierLigne(index, champ, valeur) {
     setLignes(lignes.map((ligne, i) =>
-      i === index
-        ? { ...ligne, [champ]: valeur }
-        : ligne
+      i === index ? { ...ligne, [champ]: valeur } : ligne
     ));
   }
 
   function supprimerLigne(index) {
-    if (lignes.length === 1) {
-      setLignes([{ produit_id: "", quantite: 1 }]);
-    } else {
-      setLignes(lignes.filter((_, i) => i !== index));
-    }
+    setLignes(lignes.length === 1
+      ? [{ produit_id: "", quantite: 1 }]
+      : lignes.filter((_, i) => i !== index)
+    );
   }
 
   const totalCommande = lignes.reduce((total, ligne) => {
     const p = produits.find(x => x.id === ligne.produit_id);
-    return total + (
-      p
-        ? Number(p.prix) * Number(ligne.quantite || 0)
-        : 0
-    );
+    return total + (p ? Number(p.prix) * Number(ligne.quantite || 0) : 0);
   }, 0);
 
   async function enregistrerCommande(e) {
@@ -376,21 +354,15 @@ export default function App() {
         quantite: Number(l.quantite)
       }));
 
-      if (
-        articlesCommande.some(
-          a => !a.produit_id || !Number.isInteger(a.quantite) || a.quantite <= 0
-        )
-      ) {
+      if (articlesCommande.some(a =>
+        !a.produit_id || !Number.isInteger(a.quantite) || a.quantite <= 0
+      )) {
         setError("Vérifie les produits et les quantités.");
         return;
       }
 
-      const ids = articlesCommande.map(a => a.produit_id);
-
-      if (new Set(ids).size !== ids.length) {
-        setError(
-          "Un même produit ne doit pas être ajouté deux fois. Modifie sa quantité."
-        );
+      if (new Set(articlesCommande.map(a => a.produit_id)).size !== articlesCommande.length) {
+        setError("Un même produit ne doit pas être ajouté deux fois.");
         return;
       }
 
@@ -404,13 +376,37 @@ export default function App() {
       if (error) {
         setError("Commande : " + error.message);
       } else {
-        setMessage(
-          "Commande enregistrée avec succès. Le stock a été mis à jour."
-        );
+        setMessage("Commande enregistrée. Stock mis à jour.");
         setClientCommande("");
         setModePaiement("");
         setNotesCommande("");
         setLignes([{ produit_id: "", quantite: 1 }]);
+        await chargerDonnees();
+        await chargerCommandes();
+      }
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function supprimerCommande(id) {
+    if (!window.confirm("Supprimer cette commande et remettre les produits en stock ?")) return;
+
+    setBusy(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const { error } = await supabase.rpc("supprimer_commande", {
+        p_commande_id: id
+      });
+
+      if (error) {
+        setError("Suppression : " + error.message);
+      } else {
+        setMessage("Commande supprimée. Le stock a été restauré.");
         await chargerDonnees();
         await chargerCommandes();
       }
@@ -430,14 +426,11 @@ export default function App() {
   }
 
   const totalStock = produits.reduce(
-    (s, p) => s + Number(p.quantite_stock || 0),
-    0
+    (s, p) => s + Number(p.quantite_stock || 0), 0
   );
 
   const valeurStock = produits.reduce(
-    (s, p) =>
-      s + Number(p.prix || 0) * Number(p.quantite_stock || 0),
-    0
+    (s, p) => s + Number(p.prix || 0) * Number(p.quantite_stock || 0), 0
   );
 
   const menus = [
@@ -450,11 +443,7 @@ export default function App() {
   ];
 
   if (loading) {
-    return (
-      <div className="loading-screen">
-        SELL PILOT AI · Chargement...
-      </div>
-    );
+    return <div className="loading-screen">SELL PILOT AI · Chargement...</div>;
   }
 
   if (!user) {
@@ -463,53 +452,33 @@ export default function App() {
         <form className="auth-card" onSubmit={authentifier}>
           <div className="logo">SP</div>
           <h1>SELL PILOT AI</h1>
-          <p className="muted">
-            La gestion intelligente de votre commerce.
-          </p>
-
+          <p className="muted">La gestion intelligente de votre commerce.</p>
           <h2>{inscription ? "Créer un compte" : "Connexion"}</h2>
 
           <label>Adresse e-mail</label>
-          <input
-            type="email"
-            required
-            value={connexionEmail}
+          <input type="email" required value={connexionEmail}
             onChange={e => setConnexionEmail(e.target.value)}
-            placeholder="Votre adresse e-mail"
-          />
+            placeholder="Votre adresse e-mail" />
 
           <label>Mot de passe</label>
-          <input
-            type="password"
-            required
-            value={password}
+          <input type="password" required value={password}
             onChange={e => setPassword(e.target.value)}
-            placeholder="Votre mot de passe"
-          />
+            placeholder="Votre mot de passe" />
 
           {error && <div className="alert error">{error}</div>}
           {message && <div className="alert success">{message}</div>}
 
           <button className="primary" disabled={busy}>
-            {busy
-              ? "Patientez..."
-              : inscription
-                ? "Créer mon compte"
-                : "Se connecter"}
+            {busy ? "Patientez..." : inscription ? "Créer mon compte" : "Se connecter"}
           </button>
 
-          <button
-            type="button"
-            className="text-button"
+          <button type="button" className="text-button"
             onClick={() => {
               setInscription(!inscription);
               setError("");
               setMessage("");
-            }}
-          >
-            {inscription
-              ? "J'ai déjà un compte"
-              : "Créer un nouveau compte"}
+            }}>
+            {inscription ? "J'ai déjà un compte" : "Créer un nouveau compte"}
           </button>
         </form>
       </div>
@@ -521,25 +490,18 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <div className="logo">SP</div>
-          <div>
-            <strong>SELL PILOT AI</strong>
-            <small>Gestion intelligente</small>
-          </div>
+          <div><strong>SELL PILOT AI</strong><small>Gestion intelligente</small></div>
         </div>
 
         <nav className="side-nav">
           {menus.map(([id, label]) => (
-            <button
-              key={id}
-              className={
-                page === id ? "nav-item selected" : "nav-item"
-              }
+            <button key={id}
+              className={page === id ? "nav-item selected" : "nav-item"}
               onClick={() => {
                 setPage(id);
                 setError("");
                 setMessage("");
-              }}
-            >
+              }}>
               {label}
             </button>
           ))}
@@ -547,11 +509,7 @@ export default function App() {
 
         <div className="account">
           <span>{user.email}</span>
-          <button
-            className="logout"
-            onClick={deconnexion}
-            disabled={busy}
-          >
+          <button className="logout" onClick={deconnexion} disabled={busy}>
             Déconnexion
           </button>
         </div>
@@ -574,51 +532,22 @@ export default function App() {
             <section className="hero">
               <span>BIENVENUE SUR SELL PILOT AI</span>
               <h2>Pilotez votre commerce avec confiance.</h2>
-              <p>
-                Vos produits et vos clients réunis dans un seul espace.
-              </p>
+              <p>Vos produits et vos clients réunis dans un seul espace.</p>
             </section>
 
             <section className="stats">
-              <div className="stat">
-                <span>Produits</span>
-                <strong>{produits.length}</strong>
-              </div>
-              <div className="stat">
-                <span>Clients</span>
-                <strong>{clients.length}</strong>
-              </div>
-              <div className="stat">
-                <span>Unités en stock</span>
-                <strong>{totalStock}</strong>
-              </div>
-              <div className="stat">
-                <span>Valeur du stock</span>
-                <strong>{monnaie(valeurStock)}</strong>
-              </div>
+              <div className="stat"><span>Produits</span><strong>{produits.length}</strong></div>
+              <div className="stat"><span>Clients</span><strong>{clients.length}</strong></div>
+              <div className="stat"><span>Unités en stock</span><strong>{totalStock}</strong></div>
+              <div className="stat"><span>Valeur du stock</span><strong>{monnaie(valeurStock)}</strong></div>
             </section>
 
             <section className="panel">
               <h2>Accès rapide</h2>
               <div className="quick-actions">
-                <button
-                  className="primary"
-                  onClick={() => setPage("produits")}
-                >
-                  + Ajouter un produit
-                </button>
-                <button
-                  className="secondary"
-                  onClick={() => setPage("clients")}
-                >
-                  + Ajouter un client
-                </button>
-                <button
-                  className="secondary"
-                  onClick={() => setPage("commandes")}
-                >
-                  + Créer une commande
-                </button>
+                <button className="primary" onClick={() => setPage("produits")}>+ Ajouter un produit</button>
+                <button className="secondary" onClick={() => setPage("clients")}>+ Ajouter un client</button>
+                <button className="secondary" onClick={() => setPage("commandes")}>+ Créer une commande</button>
               </div>
             </section>
           </>
@@ -626,180 +555,61 @@ export default function App() {
 
         {page === "produits" && (
           <section className="panel">
-            <h2>
-              {editProduit ? "Modifier le produit" : "Ajouter un produit"}
-            </h2>
-
+            <h2>{editProduit ? "Modifier le produit" : "Ajouter un produit"}</h2>
             <form className="data-form" onSubmit={enregistrerProduit}>
               <label>Nom du produit</label>
-              <input
-                required
-                value={nomProduit}
-                onChange={e => setNomProduit(e.target.value)}
-                placeholder="Nom du produit"
-              />
-
+              <input required value={nomProduit} onChange={e => setNomProduit(e.target.value)} placeholder="Nom du produit" />
               <label>Prix</label>
-              <input
-                required
-                type="number"
-                min="0"
-                value={prixProduit}
-                onChange={e => setPrixProduit(e.target.value)}
-                placeholder="Prix"
-              />
-
+              <input required type="number" min="0" value={prixProduit} onChange={e => setPrixProduit(e.target.value)} placeholder="Prix" />
               <label>Quantité en stock</label>
-              <input
-                required
-                type="number"
-                min="0"
-                value={stockProduit}
-                onChange={e => setStockProduit(e.target.value)}
-                placeholder="Quantité"
-              />
-
-              <button className="primary" disabled={busy}>
-                {busy
-                  ? "Enregistrement..."
-                  : editProduit
-                    ? "Enregistrer les modifications"
-                    : "Ajouter le produit"}
-              </button>
-
-              {editProduit && (
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={viderProduit}
-                >
-                  Annuler
-                </button>
-              )}
+              <input required type="number" min="0" value={stockProduit} onChange={e => setStockProduit(e.target.value)} placeholder="Quantité" />
+              <button className="primary" disabled={busy}>{busy ? "Enregistrement..." : editProduit ? "Enregistrer les modifications" : "Ajouter le produit"}</button>
+              {editProduit && <button type="button" className="secondary" onClick={viderProduit}>Annuler</button>}
             </form>
 
             <h2 className="section-title">Liste des produits</h2>
-
             {produits.map(p => (
               <article className="record" key={p.id}>
-                <div>
-                  <strong>{p.nom}</strong>
-                  <p>
-                    {monnaie(p.prix)} · Stock : {p.quantite_stock}
-                  </p>
-                </div>
-
+                <div><strong>{p.nom}</strong><p>{monnaie(p.prix)} · Stock : {p.quantite_stock}</p></div>
                 <div className="record-actions">
-                  <button onClick={() => modifierProduit(p)}>
-                    Modifier
-                  </button>
-                  <button
-                    className="danger-button"
-                    onClick={() => supprimerProduit(p.id)}
-                  >
-                    Supprimer
-                  </button>
+                  <button onClick={() => modifierProduit(p)}>Modifier</button>
+                  <button className="danger-button" onClick={() => supprimerProduit(p.id)}>Supprimer</button>
                 </div>
               </article>
             ))}
-
-            {produits.length === 0 && (
-              <p className="muted">Aucun produit enregistré.</p>
-            )}
+            {produits.length === 0 && <p className="muted">Aucun produit enregistré.</p>}
           </section>
         )}
 
         {page === "clients" && (
           <section className="panel">
-            <h2>
-              {editClient ? "Modifier le client" : "Ajouter un client"}
-            </h2>
-
+            <h2>{editClient ? "Modifier le client" : "Ajouter un client"}</h2>
             <form className="data-form" onSubmit={enregistrerClient}>
               <label>Nom complet</label>
-              <input
-                required
-                value={nomClient}
-                onChange={e => setNomClient(e.target.value)}
-                placeholder="Nom du client"
-              />
-
+              <input required value={nomClient} onChange={e => setNomClient(e.target.value)} placeholder="Nom du client" />
               <label>Téléphone</label>
-              <input
-                value={telephone}
-                onChange={e => setTelephone(e.target.value)}
-                placeholder="Numéro de téléphone"
-              />
-
+              <input value={telephone} onChange={e => setTelephone(e.target.value)} placeholder="Téléphone" />
               <label>Courriel</label>
-              <input
-                type="email"
-                value={courriel}
-                onChange={e => setCourriel(e.target.value)}
-                placeholder="Adresse e-mail"
-              />
-
+              <input type="email" value={courriel} onChange={e => setCourriel(e.target.value)} placeholder="Adresse e-mail" />
               <label>Adresse</label>
-              <input
-                value={adresse}
-                onChange={e => setAdresse(e.target.value)}
-                placeholder="Adresse du client"
-              />
-
+              <input value={adresse} onChange={e => setAdresse(e.target.value)} placeholder="Adresse" />
               <label>Notes</label>
-              <textarea
-                value={notes}
-                onChange={e => setNotes(e.target.value)}
-                placeholder="Informations supplémentaires"
-              />
-
-              <button className="primary" disabled={busy}>
-                
-                {busy
-                  ? "Enregistrement..."
-                  : editClient
-                    ? "Enregistrer les modifications"
-                    : "Ajouter le client"}
-              </button>
-
-              {editClient && (
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={viderClient}
-                >
-                  Annuler
-                </button>
-              )}
+              <textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="Informations supplémentaires" />
+              <button className="primary" disabled={busy}>{busy ? "Enregistrement..." : editClient ? "Modifier le client" : "Ajouter le client"}</button>
+              {editClient && <button type="button" className="secondary" onClick={viderClient}>Annuler</button>}
             </form>
 
             <h2 className="section-title">Liste des clients</h2>
-
             {clients.map(c => (
               <article className="record" key={c.id}>
-                <div>
-                  <strong>{c.nom_complet}</strong>
-                  <p>{c.telephone || "Aucun téléphone"}</p>
-                  <p>{c.email || "Aucun courriel"}</p>
-                </div>
-
+                <div><strong>{c.nom_complet}</strong><p>{c.telephone || "Sans téléphone"}</p></div>
                 <div className="record-actions">
-                  <button onClick={() => modifierClient(c)}>
-                    Modifier
-                  </button>
-                  <button
-                    className="danger-button"
-                    onClick={() => supprimerClient(c.id)}
-                  >
-                    Supprimer
-                  </button>
+                  <button onClick={() => modifierClient(c)}>Modifier</button>
+                  <button className="danger-button" onClick={() => supprimerClient(c.id)}>Supprimer</button>
                 </div>
               </article>
             ))}
-
-            {clients.length === 0 && (
-              <p className="muted">Aucun client enregistré.</p>
-            )}
+            {clients.length === 0 && <p className="muted">Aucun client enregistré.</p>}
           </section>
         )}
 
@@ -807,186 +617,83 @@ export default function App() {
           <>
             <section className="panel">
               <h2>Créer une commande</h2>
-
               <form className="data-form" onSubmit={enregistrerCommande}>
-                <label>Choisir un client</label>
-                <select
-                  required
-                  value={clientCommande}
-                  onChange={e => setClientCommande(e.target.value)}
-                >
-                  <option value="">Sélectionner un client</option>
-                  {clients.map(c => (
-                    <option key={c.id} value={c.id}>
-                      {c.nom_complet}
-                    </option>
-                  ))}
+                <label>Client</label>
+                <select required value={clientCommande} onChange={e => setClientCommande(e.target.value)}>
+                  <option value="">Choisir un client</option>
+                  {clients.map(c => <option key={c.id} value={c.id}>{c.nom_complet}</option>)}
                 </select>
 
-                <h3>Produits de la commande</h3>
-
+                <h3>Produits commandés</h3>
                 {lignes.map((ligne, index) => (
                   <div className="order-line" key={index}>
-                    <label>Produit</label>
-                    <select
-                      required
-                      value={ligne.produit_id}
-                      onChange={e =>
-                        modifierLigne(
-                          index,
-                          "produit_id",
-                          e.target.value
-                        )
-                      }
-                    >
+                    <select required value={ligne.produit_id}
+                      onChange={e => modifierLigne(index, "produit_id", e.target.value)}>
                       <option value="">Choisir un produit</option>
                       {produits.map(p => (
-                        <option key={p.id} value={p.id}>
-                          {p.nom} — {monnaie(p.prix)} — Stock : {p.quantite_stock}
-                        </option>
+                        <option key={p.id} value={p.id}>{p.nom} · Stock : {p.quantite_stock}</option>
                       ))}
                     </select>
-
-                    <label>Quantité</label>
-                    <input
-                      type="number"
-                      min="1"
-                      required
-                      value={ligne.quantite}
-                      onChange={e =>
-                        modifierLigne(
-                          index,
-                          "quantite",
-                          e.target.value
-                        )
-                      }
-                    />
-
-                    <button
-                      type="button"
-                      className="danger-button"
-                      onClick={() => supprimerLigne(index)}
-                    >
-                      Retirer ce produit
-                    </button>
+                    <input type="number" min="1" required value={ligne.quantite}
+                      onChange={e => modifierLigne(index, "quantite", e.target.value)} />
+                    <button type="button" className="danger-button" onClick={() => supprimerLigne(index)}>Retirer</button>
                   </div>
                 ))}
 
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={ajouterLigne}
-                >
-                  + Ajouter un autre produit
-                </button>
-
-                <div className="order-total">
-                  <span>Total de la commande</span>
-                  <strong>{monnaie(totalCommande)}</strong>
-                </div>
+                <button type="button" className="secondary" onClick={ajouterLigne}>+ Ajouter un produit</button>
+                <div className="order-total">Total : {monnaie(totalCommande)}</div>
 
                 <label>Mode de paiement</label>
-                <select
-                  value={modePaiement}
-                  onChange={e => setModePaiement(e.target.value)}
-                >
-                  <option value="">Choisir un mode de paiement</option>
+                <select value={modePaiement} onChange={e => setModePaiement(e.target.value)}>
+                  <option value="">Non précisé</option>
                   <option value="Espèces">Espèces</option>
-                  <option value="Mobile Money">Mobile Money</option>
+                  <option value="Wave">Wave</option>
+                  <option value="Orange Money">Orange Money</option>
+                  <option value="MTN Money">MTN Money</option>
                   <option value="Carte bancaire">Carte bancaire</option>
-                  <option value="Virement bancaire">Virement bancaire</option>
-                  <option value="Autre">Autre</option>
                 </select>
 
-                <label>Notes sur la commande</label>
-                <textarea
-                  value={notesCommande}
-                  onChange={e => setNotesCommande(e.target.value)}
-                  placeholder="Informations supplémentaires..."
-                />
-
-                <button
-                  className="primary"
-                  disabled={busy || produits.length === 0 || clients.length === 0}
-                >
-                  {busy ? "Enregistrement..." : "Enregistrer la commande"}
-                </button>
+                <label>Notes</label>
+                <textarea value={notesCommande} onChange={e => setNotesCommande(e.target.value)} placeholder="Notes sur la commande" />
+                <button className="primary" disabled={busy}>{busy ? "Enregistrement..." : "Enregistrer la commande"}</button>
               </form>
             </section>
 
             <section className="panel">
               <h2>Historique des commandes</h2>
-
-              {commandes.map(c => {
-                const articlesCommande = articles.filter(
-                  a => a.commande_id === c.id
-                );
-
-                return (
-                  <article className="record" key={c.id}>
-                    <div>
-                      <strong>{nomDuClient(c.client_id)}</strong>
-                      <p>
-                        Date : {c.date_commande
-                          ? new Date(c.date_commande).toLocaleDateString("fr-FR")
-                          : "Non renseignée"}
-                      </p>
-                      <p>
-                        Statut : {c.statut || "Enregistrée"}
-                      </p>
-                      <p>
-                        Total : {monnaie(c.montant_total)}
-                      </p>
-
-                      <div className="order-details">
-                        <strong>Articles :</strong>
-                        {articlesCommande.map(a => (
-                          <p key={a.id}>
-                            {nomDuProduit(a.produit_id)} × {a.quantite}
-                            {" — "}
-                            {monnaie(
-                              Number(a.prix_unitaire) * Number(a.quantite)
-                            )}
-                          </p>
-                        ))}
-                      </div>
-
-                      <p>
-                        Paiement : {c.mode_paiement || "Non précisé"}
-                      </p>
-                    </div>
-                  </article>
-                );
-              })}
-
-              {commandes.length === 0 && (
-                <p className="muted">Aucune commande enregistrée.</p>
-              )}
+              {commandes.map(c => (
+                <article className="record order-record" key={c.id}>
+                  <div>
+                    <strong>Client : {nomDuClient(c.client_id)}</strong>
+                    <p>Date : {c.date_commande ? new Date(c.date_commande).toLocaleDateString("fr-FR") : new Date(c.created_at).toLocaleDateString("fr-FR")}</p>
+                    <p>Statut : {c.statut || "En attente"}</p>
+                    <p>Total : {monnaie(c.montant_total)}</p>
+                    {articles.filter(a => a.commande_id === c.id).map(a => (
+                      <p key={a.id}>{nomDuProduit(a.produit_id)} × {a.quantite} — {monnaie(Number(a.prix_unitaire) * Number(a.quantite))}</p>
+                    ))}
+                    <p>Paiement : {c.mode_paiement || "Non précisé"}</p>
+                  </div>
+                  <div className="record-actions">
+                    <button className="danger-button" disabled={busy} onClick={() => supprimerCommande(c.id)}>Supprimer</button>
+                  </div>
+                </article>
+              ))}
+              {commandes.length === 0 && <p className="muted">Aucune commande enregistrée.</p>}
             </section>
           </>
         )}
 
         {page === "ventes" && (
           <section className="panel">
-            <h2>Gestion des ventes</h2>
-            <p className="muted">
-              Cette section permettra de suivre les ventes réalisées,
-              les montants encaissés et les performances commerciales.
-            </p>
-            <p>
-              Les commandes enregistrées sont disponibles dans la section
-              Commandes.
-            </p>
+            <h2>Ventes</h2>
+            <p className="muted">Le module des ventes nécessite la configuration de sa table et de ses règles de stock.</p>
           </section>
         )}
 
         {page === "factures" && (
           <section className="panel">
-            <h2>Gestion des factures</h2>
-            <p className="muted">
-              Cette section accueillera la création et le suivi des factures
-              de vos clients.
-            </p>
+            <h2>Factures</h2>
+            <p className="muted">Le module des factures sera connecté aux commandes et aux ventes.</p>
           </section>
         )}
       </main>
