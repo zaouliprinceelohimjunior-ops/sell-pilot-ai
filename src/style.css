@@ -818,3 +818,135 @@ hr {
     padding: 12px 9px;
   }
 }
+
+
+/* CORRECTION AFFICHAGE MOBILE SELL PILOT AI */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  line-height: 1.7;
+  letter-spacing: 0.1px;
+}
+
+h1, h2, h3, h4 {
+  line-height: 1.45;
+  margin-bottom: 14px;
+}
+
+p {
+  line-height: 1.8;
+  margin-bottom: 12px;
+}
+
+label {
+  display: block;
+  line-height: 1.6;
+  margin-bottom: 6px;
+}
+
+button {
+  line-height: 1.5;
+  white-space: normal;
+}
+
+@media (max-width: 650px) {
+  .main-content {
+    width: 100%;
+    padding: 18px 14px;
+    overflow-x: hidden;
+  }
+
+  .sidebar {
+    width: 100%;
+    padding: 16px;
+  }
+
+  .sidebar-brand {
+    line-height: 1.5;
+    margin-bottom: 8px;
+  }
+
+  .navigation {
+    gap: 10px;
+  }
+
+  .nav-link {
+    min-height: 44px;
+    line-height: 1.5;
+    white-space: normal;
+  }
+
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 16px;
+    line-height: 1.6;
+  }
+
+  .content-panel,
+  .stat-card,
+  .record,
+  .product-card,
+  .client-card,
+  .order-card {
+    margin-bottom: 16px;
+    padding: 17px;
+    line-height: 1.7;
+  }
+
+  .record h3,
+  .product-card h3,
+  .client-card h3,
+  .order-card h3 {
+    line-height: 1.5;
+    margin-bottom: 9px;
+  }
+
+  .record p,
+  .product-card p,
+  .client-card p,
+  .order-card p {
+    line-height: 1.8;
+    margin: 6px 0;
+  }
+
+  input,
+  select,
+  textarea {
+    min-height: 48px;
+    margin-bottom: 8px;
+    line-height: 1.5;
+  }
+
+  .form-group {
+    gap: 9px;
+    margin-bottom: 20px;
+  }
+
+  .record-actions,
+  .card-actions {
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .stats-grid {
+    gap: 13px;
+  }
+
+  .section-heading {
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .order-line,
+  .sale-line,
+  .article-line {
+    padding: 16px;
+    gap: 14px;
+  }
+}
+
