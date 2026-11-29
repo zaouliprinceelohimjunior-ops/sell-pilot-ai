@@ -7,301 +7,310 @@ const supabase = createClient(
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 );
 
-const monnaie = (n) =>
-  Number(n || 0).toLocaleString("fr-FR") + " F CFA";
+const monnaie = (montant) =>
+  new Intl.NumberFormat("fr-FR").format(Number(montant || 0)) + " F CFA";
 
 export default function App() {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [inscription, setInscription] = useState(false);
+  const [chargement, setChargement] = useState(false);
+  const [message, setMessage] = useState("");
+
   const [page, setPage] = useState("dashboard");
 
   const [produits, setProduits] = useState([]);
   const [clients, setClients] = useState([]);
   const [commandes, setCommandes] = useState([]);
-  const [articles, setArticles] = useState([]);
+  const [ventes, setVentes] = useState([]);
+  const [articlesVente, setArticlesVente] = useState([]);
 
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-
-  const [connexionEmail, setConnexionEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [inscription, setInscription] = useState(false);
-
-  const [nomProduit, setNomProduit] = useState("");
-  const [prixProduit, setPrixProduit] = useState("");
-  const [stockProduit, setStockProduit] = useState("");
-  const [editProduit, setEditProduit] = useState(null);
+  const [nom, setNom] = useState("");
+  const [prix, setPrix] = useState("");
+  const [stock, setStock] = useState("");
+  const [produitModifie, setProduitModifie] = useState(null);
 
   const [nomClient, setNomClient] = useState("");
-  const [telephone, setTelephone] = useState("");
-  const [courriel, setCourriel] = useState("");
-  const [adresse, setAdresse] = useState("");
-  const [notes, setNotes] = useState("");
-  const [editClient, setEditClient] = useState(null);
+  const [telephoneClient, setTelephoneClient] = useState("");
+  const [emailClient, setEmailClient] = useState("");
+  const [adresseClient, setAdresseClient] = useState("");
+  const [clientModifie, setClientModifie] = useState(null);
 
   const [clientCommande, setClientCommande] = useState("");
-  const [modePaiement, setModePaiement] = useState("");
-  const [notesCommande, setNotesCommande] = useState("");
-  const [editCommande, setEditCommande] = useState(null);
-
   const [lignes, setLignes] = useState([
-    { produit_id: "", quantite: 1 }
+    { produit_id: "", quantite: 1 },
+  ]);
+  const [commandeModifiee, setCommandeModifiee] = useState(null);
+
+  const [clientVente, setClientVente] = useState("");
+  const [modePaiementVente, setModePaiementVente] = useState("Espèces");
+  const [notesVente, setNotesVente] = useState("");
+  const [lignesVente, setLignesVente] = useState([
+    { produit_id: "", quantite: 1 },
   ]);
 
   useEffect(() => {
-    let actif = true;
+    verifierSession();
 
-    supabase.auth.getSession().then(({ data, error }) => {
-      if (!actif) return;
-      if (error) setError(error.message);
-      setUser(data.session?.user ?? null);
-      setLoading(false);
-    });
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        setUser(session?.user || null);
+      }
+    );
 
-    const { data: listener } =
-      supabase.auth.onAuthStateChange((_event, session) => {
-        setUser(session?.user ?? null);
-        setLoading(false);
-      });
-
-    return () => {
-      actif = false;
-      listener.subscription.unsubscribe();
-    };
+    return () => listener.subscription.unsubscribe();
   }, []);
 
   useEffect(() => {
-    if (user) chargerDonnees();
-    else {
+    if (user) {
+      chargerDonnees();
+    } else {
       setProduits([]);
       setClients([]);
       setCommandes([]);
-      setArticles([]);
+      setVentes([]);
+      setArticlesVente([]);
     }
   }, [user]);
 
   useEffect(() => {
-    if (user && page === "commandes") chargerCommandes();
-  }, [user, page]);
+    if (user && page === "commandes") {
+      chargerCommandes();
+    }
+    if (user && page === "ventes") {
+      chargerVentes();
+    }
+  }, [page, user]);
 
-  async function chargerDonnees() {
-    setError("");
-
-    const p = await supabase
-      .from("produits")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (p.error) setError("Produits : " + p.error.message);
-    else setProduits(p.data || []);
-
-    const c = await supabase
-      .from("clients")
-      .select("*")
-      .order("nom_complet");
-
-    if (c.error) setError("Clients : " + c.error.message);
-    else setClients(c.data || []);
+  async function verifierSession() {
+    const { data } = await supabase.auth.getSession();
+    setUser(data.session?.user || null);
   }
 
-  async function chargerCommandes() {
-    const result = await supabase
-      .from("commandes")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (result.error) {
-      setError("Commandes : " + result.error.message);
-      return;
-    }
-
-    setCommandes(result.data || []);
-
-    const ids = (result.data || []).map(c => c.id);
-
-    if (ids.length === 0) {
-      setArticles([]);
-      return;
-    }
-
-    const detail = await supabase
-      .from("commande_articles")
-      .select("*")
-      .in("commande_id", ids);
-
-    if (detail.error) {
-      setError("Articles : " + detail.error.message);
-      return;
-    }
-
-    setArticles(detail.data || []);
-  }
-
-  async function authentifier(e) {
+  async function connexion(e) {
     e.preventDefault();
-    setBusy(true);
-    setError("");
+    setChargement(true);
     setMessage("");
 
-    try {
-      const result = inscription
-        ? await supabase.auth.signUp({
-            email: connexionEmail.trim(),
-            password
-          })
-        : await supabase.auth.signInWithPassword({
-            email: connexionEmail.trim(),
-            password
-          });
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
 
-      if (result.error) setError(result.error.message);
-      else if (inscription) {
-        setMessage("Inscription envoyée. Vérifie ton e-mail si demandé.");
-      } else {
-        setMessage("Connexion réussie.");
-      }
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
+    setChargement(false);
+    if (error) setMessage(error.message);
+  }
+
+  async function inscriptionCompte(e) {
+    e.preventDefault();
+    setChargement(true);
+    setMessage("");
+
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+    });
+
+    setChargement(false);
+
+    if (error) {
+      setMessage(error.message);
+    } else {
+      setMessage("Inscription envoyée. Vérifie ton e-mail si demandé.");
     }
   }
 
   async function deconnexion() {
-    setBusy(true);
-    const { error } = await supabase.auth.signOut();
-    if (error) setError(error.message);
-    setBusy(false);
+    await supabase.auth.signOut();
+    setUser(null);
+    setPage("dashboard");
   }
 
-  function viderProduit() {
-    setNomProduit("");
-    setPrixProduit("");
-    setStockProduit("");
-    setEditProduit(null);
+  async function chargerDonnees() {
+    await Promise.all([chargerProduits(), chargerClients()]);
+  }
+
+  async function chargerProduits() {
+    const { data, error } = await supabase
+      .from("produits")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (!error) setProduits(data || []);
+    else console.error(error);
+  }
+
+  async function chargerClients() {
+    const { data, error } = await supabase
+      .from("clients")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (!error) setClients(data || []);
+    else console.error(error);
+  }
+
+  async function chargerCommandes() {
+    const { data, error } = await supabase
+      .from("commandes")
+      .select("*, clients(nom_complet), commande_articles(*)")
+      .order("created_at", { ascending: false });
+
+    if (!error) setCommandes(data || []);
+    else {
+      console.error(error);
+      setMessage("Impossible de charger les commandes.");
+    }
+  }
+
+  async function chargerVentes() {
+    const { data, error } = await supabase
+      .from("Vente")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error(error);
+      setMessage("Impossible de charger les ventes.");
+      return;
+    }
+
+    setVentes(data || []);
+
+    const { data: articles, error: erreurArticles } = await supabase
+      .from("vente_articles")
+      .select("*");
+
+    if (erreurArticles) {
+      console.error(erreurArticles);
+    } else {
+      setArticlesVente(articles || []);
+    }
   }
 
   async function enregistrerProduit(e) {
     e.preventDefault();
-    setBusy(true);
-    setError("");
     setMessage("");
 
-    try {
-      const donnees = {
-        user_id: user.id,
-        nom: nomProduit.trim(),
-        prix: Number(prixProduit),
-        quantite_stock: Number(stockProduit)
-      };
-
-      const result = editProduit
-        ? await supabase.from("produits")
-            .update(donnees).eq("id", editProduit)
-        : await supabase.from("produits").insert([donnees]);
-
-      if (result.error) {
-        setError("Produit : " + result.error.message);
-      } else {
-        setMessage("Produit enregistré avec succès.");
-        viderProduit();
-        await chargerDonnees();
-      }
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
+    if (!nom.trim() || Number(prix) < 0 || Number(stock) < 0) {
+      setMessage("Vérifie les informations du produit.");
+      return;
     }
+
+    const valeurs = {
+      nom: nom.trim(),
+      prix: Number(prix),
+      quantite_stock: Number(stock),
+      user_id: user.id,
+    };
+
+    let resultat;
+
+    if (produitModifie) {
+      resultat = await supabase
+        .from("produits")
+        .update(valeurs)
+        .eq("id", produitModifie.id);
+    } else {
+      resultat = await supabase.from("produits").insert(valeurs);
+    }
+
+    if (resultat.error) {
+      setMessage(resultat.error.message);
+      return;
+    }
+
+    setNom("");
+    setPrix("");
+    setStock("");
+    setProduitModifie(null);
+    setMessage("Produit enregistré avec succès.");
+    chargerProduits();
   }
 
-  function modifierProduit(p) {
-    setEditProduit(p.id);
-    setNomProduit(p.nom || "");
-    setPrixProduit(String(p.prix ?? ""));
-    setStockProduit(String(p.quantite_stock ?? ""));
+  function preparerModificationProduit(produit) {
+    setProduitModifie(produit);
+    setNom(produit.nom || "");
+    setPrix(String(produit.prix || ""));
+    setStock(String(produit.quantite_stock || 0));
     setPage("produits");
   }
 
   async function supprimerProduit(id) {
-    if (!window.confirm("Supprimer ce produit ?")) return;
+    if (!window.confirm("Veux-tu vraiment supprimer ce produit ?")) return;
 
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from("produits")
       .delete()
-      .eq("id", id)
-      .select("id");
+      .eq("id", id);
 
     if (error) {
-      setError(error.message);
+      setMessage(error.message);
       return;
     }
 
-    if (!data || data.length === 0) {
-      setError("Suppression impossible. Vérifie les autorisations.");
-      return;
-    }
-
-    setMessage("Produit supprimé avec succès.");
-    await chargerDonnees();
-  }
-
-  function viderClient() {
-    setNomClient("");
-    setTelephone("");
-    setCourriel("");
-    setAdresse("");
-    setNotes("");
-    setEditClient(null);
+    setMessage("Produit supprimé.");
+    chargerProduits();
   }
 
   async function enregistrerClient(e) {
     e.preventDefault();
-    setBusy(true);
-    setError("");
     setMessage("");
 
-    try {
-      const donnees = {
-        user_id: user.id,
-        nom_complet: nomClient.trim(),
-        telephone: telephone.trim(),
-        email: courriel.trim(),
-        adresse: adresse.trim(),
-        notes: notes.trim()
-      };
-
-      const result = editClient
-        ? await supabase.from("clients")
-            .update(donnees).eq("id", editClient)
-        : await supabase.from("clients").insert([donnees]);
-
-      if (result.error) {
-        setError("Client : " + result.error.message);
-      } else {
-        setMessage("Client enregistré avec succès.");
-        viderClient();
-        await chargerDonnees();
-      }
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
+    if (!nomClient.trim()) {
+      setMessage("Le nom du client est obligatoire.");
+      return;
     }
+
+    const valeurs = {
+      nom_complet: nomClient.trim(),
+      telephone: telephoneClient,
+      email: emailClient,
+      adresse: adresseClient,
+      user_id: user.id,
+    };
+
+    let resultat;
+
+    if (clientModifie) {
+      resultat = await supabase
+        .from("clients")
+        .update(valeurs)
+        .eq("id", clientModifie.id);
+    } else {
+      resultat = await supabase.from("clients").insert(valeurs);
+    }
+
+    if (resultat.error) {
+      setMessage(resultat.error.message);
+      return;
+    }
+
+    viderFormulaireClient();
+    setMessage("Client enregistré avec succès.");
+    chargerClients();
   }
 
-  function modifierClient(c) {
-    setEditClient(c.id);
-    setNomClient(c.nom_complet || "");
-    setTelephone(c.telephone || "");
-    setCourriel(c.email || "");
-    setAdresse(c.adresse || "");
-    setNotes(c.notes || "");
+  function viderFormulaireClient() {
+    setNomClient("");
+    setTelephoneClient("");
+    setEmailClient("");
+    setAdresseClient("");
+    setClientModifie(null);
+  }
+
+  function preparerModificationClient(client) {
+    setClientModifie(client);
+    setNomClient(client.nom_complet || "");
+    setTelephoneClient(client.telephone || "");
+    setEmailClient(client.email || "");
+    setAdresseClient(client.adresse || "");
     setPage("clients");
   }
 
   async function supprimerClient(id) {
-    if (!window.confirm("Supprimer ce client ?")) return;
+    if (!window.confirm("Veux-tu vraiment supprimer ce client ?")) return;
 
     const { error } = await supabase
       .from("clients")
@@ -309,536 +318,188 @@ export default function App() {
       .eq("id", id);
 
     if (error) {
-      setError(error.message);
-    } else {
-      setMessage("Client supprimé.");
-      await chargerDonnees();
+      setMessage(error.message);
+      return;
     }
+
+    setMessage("Client supprimé.");
+    chargerClients();
+  }
+
+  function ajouterLigneCommande() {
+    setLignes([...lignes, { produit_id: "", quantite: 1 }]);
+  }
+
+  function modifierLigneCommande(index, champ, valeur) {
+    setLignes((anciennes) =>
+      anciennes.map((ligne, i) =>
+        i === index ? { ...ligne, [champ]: valeur } : ligne
+      )
+    );
+  }
+
+  function supprimerLigneCommande(index) {
+    setLignes((anciennes) => anciennes.filter((_, i) => i !== index));
   }
 
   function viderCommande() {
     setClientCommande("");
-    setModePaiement("");
-    setNotesCommande("");
     setLignes([{ produit_id: "", quantite: 1 }]);
-    setEditCommande(null);
-  }
-
-  function ajouterLigne() {
-    setLignes([
-      ...lignes,
-      { produit_id: "", quantite: 1 }
-    ]);
-  }
-
-  function modifierLigne(index, champ, valeur) {
-    setLignes(lignes.map((ligne, i) =>
-      i === index
-        ? { ...ligne, [champ]: valeur }
-        : ligne
-    ));
-  }
-
-  function supprimerLigne(index) {
-    setLignes(lignes.length === 1
-      ? [{ produit_id: "", quantite: 1 }]
-      : lignes.filter((_, i) => i !== index)
-    );
-  }
-
-  const totalCommande = lignes.reduce((total, ligne) => {
-    const p = produits.find(x => x.id === ligne.produit_id);
-    return total + (
-      p ? Number(p.prix) * Number(ligne.quantite || 0) : 0
-    );
-  }, 0);
-
-  function modifierCommande(commande) {
-    const details = articles.filter(
-      a => a.commande_id === commande.id
-    );
-
-    if (details.length === 0) {
-      setError("Les articles de cette commande sont introuvables.");
-      return;
-    }
-
-    setEditCommande(commande.id);
-    setClientCommande(commande.client_id || "");
-    setModePaiement(commande.mode_paiement || "");
-    setNotesCommande(commande.notes || "");
-    setLignes(details.map(a => ({
-      produit_id: a.produit_id,
-      quantite: Number(a.quantite)
-    })));
-
-    setError("");
-    setMessage("");
-    setPage("commandes");
-    window.scrollTo(0, 0);
+    setCommandeModifiee(null);
   }
 
   async function enregistrerCommande(e) {
     e.preventDefault();
-    setBusy(true);
-    setError("");
     setMessage("");
 
-    try {
-      if (!clientCommande) {
-        setError("Choisis un client.");
-        return;
-      }
-
-      const articlesCommande = lignes.map(l => ({
-        produit_id: l.produit_id,
-        quantite: Number(l.quantite)
+    const articles = lignes
+      .filter((ligne) => ligne.produit_id && Number(ligne.quantite) > 0)
+      .map((ligne) => ({
+        produit_id: ligne.produit_id,
+        quantite: Number(ligne.quantite),
       }));
 
-      if (articlesCommande.some(a =>
-        !a.produit_id ||
-        !Number.isInteger(a.quantite) ||
-        a.quantite <= 0
-      )) {
-        setError("Vérifie les produits et les quantités.");
-        return;
-      }
-
-      if (new Set(articlesCommande.map(a => a.produit_id)).size !== articlesCommande.length) {
-        setError("Un même produit ne doit pas être ajouté deux fois.");
-        return;
-      }
-
-      const result = editCommande
-        ? await supabase.rpc("modifier_commande", {
-            p_commande_id: editCommande,
-            p_client_id: clientCommande,
-            p_articles: articlesCommande,
-            p_mode_paiement: modePaiement || null,
-            p_notes: notesCommande.trim() || null
-          })
-        : await supabase.rpc("creer_commande", {
-            p_client_id: clientCommande,
-            p_articles: articlesCommande,
-            p_mode_paiement: modePaiement || null,
-            p_notes: notesCommande.trim() || null
-          });
-
-      if (result.error) {
-        setError("Commande : " + result.error.message);
-      } else {
-        setMessage(
-          editCommande
-            ? "Commande modifiée. Stock mis à jour."
-            : "Commande enregistrée. Stock mis à jour."
-        );
-        viderCommande();
-        await chargerDonnees();
-        await chargerCommandes();
-      }
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
+    if (!articles.length) {
+      setMessage("Ajoute au moins un produit à la commande.");
+      return;
     }
+
+    if (new Set(articles.map((a) => a.produit_id)).size !== articles.length) {
+      setMessage("Un produit ne doit apparaître qu'une seule fois.");
+      return;
+    }
+
+    const nomFonction = commandeModifiee
+      ? "modifier_commande"
+      : "creer_commande";
+
+    const argumentsRPC = commandeModifiee
+      ? {
+          p_commande_id: commandeModifiee.id,
+          p_client_id: clientCommande || null,
+          p_articles: articles,
+        }
+      : {
+          p_client_id: clientCommande || null,
+          p_articles: articles,
+        };
+
+    const { error } = await supabase.rpc(nomFonction, argumentsRPC);
+
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+
+    viderCommande();
+    setMessage("Commande enregistrée avec succès.");
+    await chargerCommandes();
+    await chargerProduits();
   }
 
   async function supprimerCommande(id) {
-    if (!window.confirm("Supprimer cette commande et remettre les produits en stock ?")) return;
+    if (!window.confirm("Veux-tu vraiment supprimer cette commande ?")) return;
 
-    setBusy(true);
-    setError("");
-    setMessage("");
+    const { error } = await supabase.rpc("supprimer_commande", {
+      p_commande_id: id,
+    });
 
-    try {
-      const { error } = await supabase.rpc("supprimer_commande", {
-        p_commande_id: id
-      });
-
-      if (error) {
-        setError("Suppression : " + error.message);
-      } else {
-        setMessage("Commande supprimée. Le stock a été restauré.");
-        await chargerDonnees();
-        await chargerCommandes();
-      }
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
+    if (error) {
+      setMessage(error.message);
+      return;
     }
+
+    setMessage("Commande supprimée.");
+    await chargerCommandes();
+    await chargerProduits();
   }
 
-  function nomDuProduit(id) {
-    return produits.find(p => p.id === id)?.nom || "Produit";
+  function preparerModificationCommande(commande) {
+    setCommandeModifiee(commande);
+    setClientCommande(commande.client_id || "");
+
+    const articles = (commande.commande_articles || []).map((article) => ({
+      produit_id: article.produit_id,
+      quantite: article.quantite,
+    }));
+
+    setLignes(articles.length ? articles : [{ produit_id: "", quantite: 1 }]);
+    setPage("commandes");
   }
 
-  function nomDuClient(id) {
-    return clients.find(c => c.id === id)?.nom_complet || "Client";
+  function viderVente() {
+    setClientVente("");
+    setModePaiementVente("Espèces");
+    setNotesVente("");
+    setLignesVente([{ produit_id: "", quantite: 1 }]);
   }
 
-  const totalStock = produits.reduce(
-    (s, p) => s + Number(p.quantite_stock || 0), 0
-  );
-
-  const valeurStock = produits.reduce(
-    (s, p) => s + Number(p.prix || 0) * Number(p.quantite_stock || 0), 0
-  );
-  const menus = [
-    ["dashboard", "Tableau de bord"],
-    ["produits", "Produits"],
-    ["clients", "Clients"],
-    ["commandes", "Commandes"],
-    ["ventes", "Ventes"],
-    ["factures", "Factures"]
-  ];
-
-  if (loading) {
-    return <div className="loading-screen">SELL PILOT AI · Chargement...</div>;
+  function ajouterLigneVente() {
+    setLignesVente((anciennes) => [
+      ...anciennes,
+      { produit_id: "", quantite: 1 },
+    ]);
   }
 
-  if (!user) {
-    return (
-      <div className="auth-page">
-        <form className="auth-card" onSubmit={authentifier}>
-          <div className="logo">SP</div>
-          <h1>SELL PILOT AI</h1>
-          <p className="muted">La gestion intelligente de votre commerce.</p>
-          <h2>{inscription ? "Créer un compte" : "Connexion"}</h2>
-
-          <label>Adresse e-mail</label>
-          <input
-            type="email"
-            required
-            value={connexionEmail}
-            onChange={e => setConnexionEmail(e.target.value)}
-            placeholder="Votre adresse e-mail"
-          />
-
-          <label>Mot de passe</label>
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            placeholder="Votre mot de passe"
-          />
-
-          {error && <div className="alert error">{error}</div>}
-          {message && <div className="alert success">{message}</div>}
-
-          <button className="primary" disabled={busy}>
-            {busy
-              ? "Patientez..."
-              : inscription
-                ? "Créer mon compte"
-                : "Se connecter"}
-          </button>
-
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => {
-              setInscription(!inscription);
-              setError("");
-              setMessage("");
-            }}
-          >
-            {inscription
-              ? "J'ai déjà un compte"
-              : "Créer un nouveau compte"}
-          </button>
-        </form>
-      </div>
+  function modifierLigneVente(index, champ, valeur) {
+    setLignesVente((anciennes) =>
+      anciennes.map((ligne, i) =>
+        i === index ? { ...ligne, [champ]: valeur } : ligne
+      )
     );
   }
 
-  return (
-    <div className="app-layout">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="logo">SP</div>
-          <div>
-            <strong>SELL PILOT AI</strong>
-            <small>Gestion intelligente</small>
-          </div>
-        </div>
+  function supprimerLigneVente(index) {
+    setLignesVente((anciennes) => anciennes.filter((_, i) => i !== index));
+  }
 
-        <nav className="side-nav">
-          {menus.map(([id, label]) => (
-            <button
-              key={id}
-              className={page === id ? "nav-item selected" : "nav-item"}
-              onClick={() => {
-                setPage(id);
-                setError("");
-                setMessage("");
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
+  function totalVente() {
+    return lignesVente.reduce((total, ligne) => {
+      const produit = produits.find((p) => p.id === ligne.produit_id);
+      return total + (produit ? Number(produit.prix) * Number(ligne.quantite || 0) : 0);
+    }, 0);
+  }
 
-        <div className="account">
-          <span>{user.email}</span>
-          <button
-            className="logout"
-            onClick={deconnexion}
-            disabled={busy}
-          >
-            Déconnexion
-          </button>
-        </div>
-      </aside>
+  async function enregistrerVente(e) {
+    e.preventDefault();
+    setMessage("");
 
-      <main className="main">
-        <header className="header">
-          <div>
-            <span className="overline">ESPACE PROFESSIONNEL</span>
-            <h1>{menus.find(m => m[0] === page)?.[1]}</h1>
-          </div>
-          <div className="avatar">SP</div>
-        </header>
+    const articles = lignesVente
+      .filter((ligne) => ligne.produit_id && Number(ligne.quantite) > 0)
+      .map((ligne) => ({
+        produit_id: ligne.produit_id,
+        quantite: Number(ligne.quantite),
+      }));
 
-        {error && <div className="alert error">{error}</div>}
-        {message && <div className="alert success">{message}</div>}
+    if (!articles.length) {
+      setMessage("Ajoute au moins un produit à la vente.");
+      return;
+    }
 
-        {page === "dashboard" && (
-          <>
-            <section className="hero">
-              <span>BIENVENUE SUR SELL PILOT AI</span>
-              <h2>Pilotez votre commerce avec confiance.</h2>
-              <p>
-                Vos produits et vos clients réunis dans un seul espace.
-              </p>
-            </section>
+    if (new Set(articles.map((a) => a.produit_id)).size !== articles.length) {
+      setMessage("Un produit ne doit apparaître qu'une seule fois.");
+      return;
+    }
 
-            <section className="stats">
-              <div className="stat">
-                <span>Produits</span>
-                <strong>{produits.length}</strong>
-              </div>
-              <div className="stat">
-                <span>Clients</span>
-                <strong>{clients.length}</strong>
-              </div>
-              <div className="stat">
-                <span>Unités en stock</span>
-                <strong>{totalStock}</strong>
-              </div>
-              <div className="stat">
-                <span>Valeur du stock</span>
-                <strong>{monnaie(valeurStock)}</strong>
-              </div>
-            </section>
+    const { error } = await supabase.rpc("enregistrer_vente", {
+      p_client_id: clientVente || null,
+      p_articles: articles,
+      p_mode_paiement: modePaiementVente,
+      p_notes: notesVente,
+    });
 
-            <section className="panel">
-              <h2>Accès rapide</h2>
-              <div className="quick-actions">
-                <button
-                  className="primary"
-                  onClick={() => setPage("produits")}
-                >
-                  + Ajouter un produit
-                </button>
-                <button
-                  className="secondary"
-                  onClick={() => setPage("clients")}
-                >
-                  + Ajouter un client
-                </button>
-                <button
-                  className="secondary"
-                  onClick={() => {
-                    viderCommande();
-                    setPage("commandes");
-                  }}
-                >
-                  + Créer une commande
-                </button>
-              </div>
-            </section>
-          </>
-        )}
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
 
-        {page === "produits" && (
-          <section className="panel">
-            <h2>
-              {editProduit ? "Modifier le produit" : "Ajouter un produit"}
-            </h2>
+    viderVente();
+    setMessage("Vente enregistrée avec succès.");
+    await chargerVentes();
+    await chargerProduits();
+  }
 
-            <form className="data-form" onSubmit={enregistrerProduit}>
-              <label>Nom du produit</label>
-              <input
-                required
-                value={nomProduit}
-                onChange={e => setNomProduit(e.target.value)}
-                placeholder="Nom du produit"
-              />
-
-              <label>Prix</label>
-              <input
-                required
-                type="number"
-                min="0"
-                value={prixProduit}
-                onChange={e => setPrixProduit(e.target.value)}
-                placeholder="Prix"
-              />
-
-              <label>Quantité en stock</label>
-              <input
-                required
-                type="number"
-                min="0"
-                value={stockProduit}
-                onChange={e => setStockProduit(e.target.value)}
-                placeholder="Quantité"
-              />
-
-              <button className="primary" disabled={busy}>
-                {busy
-                  ? "Enregistrement..."
-                  : editProduit
-                    ? "Enregistrer les modifications"
-                    : "Ajouter le produit"}
-              </button>
-
-              {editProduit && (
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={viderProduit}
-                >
-                  Annuler
-                </button>
-              )}
-            </form>
-
-            <h2 className="section-title">Liste des produits</h2>
-
-            {produits.map(p => (
-              <article className="record" key={p.id}>
-                <div>
-                  <strong>{p.nom}</strong>
-                  <p>
-                    {monnaie(p.prix)} · Stock : {p.quantite_stock}
-                  </p>
-                </div>
-
-                <div className="record-actions">
-                  <button onClick={() => modifierProduit(p)}>
-                    Modifier
-                  </button>
-                  <button
-                    className="danger-button"
-                    onClick={() => supprimerProduit(p.id)}
-                  >
-                    Supprimer
-                  </button>
-                </div>
-              </article>
-            ))}
-
-            {produits.length === 0 && (
-              <p className="muted">Aucun produit enregistré.</p>
-            )}
-          </section>
-        )}
-
-        {page === "clients" && (
-          <section className="panel">
-            <h2>
-              {editClient ? "Modifier le client" : "Ajouter un client"}
-            </h2>
-
-            <form className="data-form" onSubmit={enregistrerClient}>
-              <label>Nom complet</label>
-              <input
-                required
-                value={nomClient}
-                onChange={e => setNomClient(e.target.value)}
-                placeholder="Nom du client"
-              />
-
-              <label>Téléphone</label>
-              <input
-                value={telephone}
-                onChange={e => setTelephone(e.target.value)}
-                placeholder="Téléphone"
-              />
-
-              <label>Courriel</label>
-              <input
-                type="email"
-                value={courriel}
-                onChange={e => setCourriel(e.target.value)}
-                placeholder="Adresse e-mail"
-              />
-
-              <label>Adresse</label>
-              <input
-                value={adresse}
-                onChange={e => setAdresse(e.target.value)}
-                placeholder="Adresse"
-              />
-
-              <label>Notes</label>
-              <textarea
-                value={notes}
-                onChange={e => setNotes(e.target.value)}
-                placeholder="Informations supplémentaires"
-              />
-
-              <button className="primary" disabled={busy}>
-                {busy
-                  ? "Enregistrement..."
-                  : editClient
-                    ? "Modifier le client"
-                    : "Ajouter le client"}
-              </button>
-
-              {editClient && (
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={viderClient}
-                >
-                  Annuler
-                </button>
-              )}
-            </form>
-
-            <h2 className="section-title">Liste des clients</h2>
-
-            {clients.map(c => (
-              <article className="record" key={c.id}>
-                <div>
-                  <strong>{c.nom_complet}</strong>
-                  <p>{c.telephone || "Sans téléphone"}</p>
-                </div>
-
-                <div className="record-actions">
-                  <button onClick={() => modifierClient(c)}>
-                    Modifier
-                  </button>
-                  <button
-                    className="danger-button"
-                    onClick={() => supprimerClient(c.id)}
-                  >
-                    Supprimer
-                  </button>
-                </div>
-              </article>
-            ))}
-
-            {clients.length === 0 && (
-              <p className="muted">Aucun client enregistré.</p>
-            )}
-          </section>
-        )}
-
+  // La deuxième partie commence ici : interface et affichage.
         {page === "commandes" && (
           <>
             <section className="panel">
@@ -1032,12 +693,173 @@ export default function App() {
         )}
 
         {page === "ventes" && (
-          <section className="panel">
-            <h2>Gestion des ventes</h2>
-            <p className="muted">
-              Le module de gestion des ventes sera développé dans une prochaine étape.
-            </p>
-          </section>
+          <>
+            <section className="panel">
+              <h2>Enregistrer une vente</h2>
+
+              <form className="data-form" onSubmit={enregistrerVente}>
+                <label>Client (facultatif)</label>
+                <select
+                  value={clientVente}
+                  onChange={e => setClientVente(e.target.value)}
+                >
+                  <option value="">Client non renseigné</option>
+                  {clients.map(c => (
+                    <option key={c.id} value={c.id}>
+                      {c.nom_complet}
+                    </option>
+                  ))}
+                </select>
+
+                <h3>Produits vendus</h3>
+
+                {lignesVente.map((ligne, index) => (
+                  <div className="order-line" key={index}>
+                    <select
+                      required
+                      value={ligne.produit_id}
+                      onChange={e =>
+                        modifierLigneVente(
+                          index,
+                          "produit_id",
+                          e.target.value
+                        )
+                      }
+                    >
+                      <option value="">Choisir un produit</option>
+                      {produits.map(p => (
+                        <option key={p.id} value={p.id}>
+                          {p.nom} · {monnaie(p.prix)} · Stock : {p.quantite_stock}
+                        </option>
+                      ))}
+                    </select>
+
+                    <input
+                      required
+                      type="number"
+                      min="1"
+                      value={ligne.quantite}
+                      onChange={e =>
+                        modifierLigneVente(
+                          index,
+                          "quantite",
+                          e.target.value
+                        )
+                      }
+                      placeholder="Quantité"
+                    />
+
+                    <button
+                      type="button"
+                      className="danger-button"
+                      onClick={() => supprimerLigneVente(index)}
+                    >
+                      Retirer
+                    </button>
+                  </div>
+                ))}
+
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={ajouterLigneVente}
+                >
+                  + Ajouter un produit
+                </button>
+
+                <div className="order-total">
+                  <strong>Total de la vente</strong>
+                  <strong>{monnaie(totalVente)}</strong>
+                </div>
+
+                <label>Mode de paiement</label>
+                <select
+                  value={modePaiementVente}
+                  onChange={e => setModePaiementVente(e.target.value)}
+                >
+                  <option value="">Choisir un mode de paiement</option>
+                  <option value="Espèces">Espèces</option>
+                  <option value="Wave">Wave</option>
+                  <option value="Orange Money">Orange Money</option>
+                  <option value="MTN Money">MTN Money</option>
+                  <option value="Moov Money">Moov Money</option>
+                  <option value="Carte bancaire">Carte bancaire</option>
+                  <option value="Autre">Autre</option>
+                </select>
+
+                <label>Notes</label>
+                <textarea
+                  value={notesVente}
+                  onChange={e => setNotesVente(e.target.value)}
+                  placeholder="Informations supplémentaires"
+                />
+
+                <button className="primary" disabled={busy}>
+                  {busy
+                    ? "Enregistrement..."
+                    : "Enregistrer la vente"}
+                </button>
+
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={viderVente}
+                >
+                  Réinitialiser
+                </button>
+              </form>
+            </section>
+
+            <section className="panel">
+              <h2>Historique des ventes</h2>
+
+              {ventes.map(v => {
+                const details = articlesVente.filter(
+                  a => a.vente_id === v.id
+                );
+
+                return (
+                  <article className="record" key={v.id}>
+                    <div>
+                      <strong>
+                        {nomDuClient(v.client_id)}
+                      </strong>
+
+                      <p>
+                        Date :{" "}
+                        {new Date(
+                          v.date_vente || v.created_at
+                        ).toLocaleDateString("fr-FR")}
+                      </p>
+
+                      <p>
+                        Total : <strong>{monnaie(v.montant_total)}</strong>
+                      </p>
+
+                      <p>
+                        Paiement : {v.mode_paiement || "Non précisé"}
+                      </p>
+
+                      {details.map((a, i) => (
+                        <p key={a.id || i}>
+                          {nomDuProduit(a.produit_id)} × {a.quantite}
+                        </p>
+                      ))}
+
+                      {v.notes && <p>Notes : {v.notes}</p>}
+                    </div>
+                  </article>
+                );
+              })}
+
+              {ventes.length === 0 && (
+                <p className="muted">
+                  Aucune vente enregistrée.
+                </p>
+              )}
+            </section>
+          </>
         )}
 
         {page === "factures" && (
