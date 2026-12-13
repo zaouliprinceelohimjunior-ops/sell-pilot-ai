@@ -1684,7 +1684,7 @@ export default function App() {
         <p>{vente.mode_paiement || "Paiement non précisé"}</p>
       </div>
     </div>
-  ))}
+  )}
 </div>
 
 </section>
